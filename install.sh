@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────
-# install.sh — Install Aether and optionally configure autostart
+# install.sh — Install Aether Witness and optionally configure autostart
 #
 # Usage:
 #   ./install.sh              # build, install binary, register LaunchAgent
@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-BINARY_NAME="aether"
+BINARY_NAME="witness"
 INSTALL_DIR="${HOME}/.local/bin"
 PLIST_LABEL="com.aether.witness"
 PLIST_DIR="${HOME}/Library/LaunchAgents"
@@ -34,7 +34,7 @@ error() { printf "${RED}▸${NC} %s\n" "$1"; }
 
 # ── Uninstall ─────────────────────────────────────────────────
 if [[ "${1:-}" == "--uninstall" ]]; then
-    info "Uninstalling Aether..."
+    info "Uninstalling Aether Witness..."
 
     if launchctl list 2>/dev/null | grep -q "$PLIST_LABEL"; then
         launchctl bootout "gui/$(id -u)/${PLIST_LABEL}" 2>/dev/null || true
@@ -44,7 +44,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     [[ -f "$PLIST_PATH" ]] && rm -f "$PLIST_PATH" && info "Removed $PLIST_PATH"
     [[ -f "${INSTALL_DIR}/${BINARY_NAME}" ]] && rm -f "${INSTALL_DIR}/${BINARY_NAME}" && info "Removed ${INSTALL_DIR}/${BINARY_NAME}"
 
-    info "Aether uninstalled. Accessibility permission can be revoked in System Settings."
+    info "Aether Witness uninstalled. Accessibility permission can be revoked in System Settings."
     exit 0
 fi
 
@@ -53,7 +53,7 @@ NO_AGENT=false
 
 # ── Preflight checks ─────────────────────────────────────────
 if [[ "$(uname)" != "Darwin" ]]; then
-    error "Aether requires macOS. Aborting."
+    error "Aether Witness requires macOS. Aborting."
     exit 1
 fi
 
@@ -64,7 +64,7 @@ fi
 
 # ── Build ─────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-info "Building Aether (release)..."
+info "Building Aether Witness (release)..."
 cd "$SCRIPT_DIR"
 cargo build --release
 
@@ -141,9 +141,9 @@ if [[ "$NO_AGENT" == false ]]; then
     </dict>
 
     <key>StandardOutPath</key>
-    <string>${HOME}/Library/Logs/aether.log</string>
+    <string>${HOME}/Library/Logs/witness.log</string>
     <key>StandardErrorPath</key>
-    <string>${HOME}/Library/Logs/aether.log</string>
+    <string>${HOME}/Library/Logs/witness.log</string>
 
     <key>ThrottleInterval</key>
     <integer>5</integer>
@@ -158,7 +158,7 @@ PLIST
     launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH"
     info "LaunchAgent installed and started"
     info "  Plist:  ${PLIST_PATH}"
-    info "  Logs:   ~/Library/Logs/aether.log"
+    info "  Logs:   ~/Library/Logs/witness.log"
 fi
 
 # ── MCP Server (optional) ────────────────────────────────────
@@ -174,13 +174,13 @@ if [[ -d "$MCP_DIR" ]] && command -v node &>/dev/null && command -v npm &>/dev/n
         MCP_BUILT=true
         info "MCP server built: ${MCP_DIR}/dist/index.js"
     else
-        warn "MCP build failed — skipping (not required for core Aether)"
+        warn "MCP build failed — skipping (not required for core Aether Witness)"
     fi
     cd "$SCRIPT_DIR"
 else
     if [[ -d "$MCP_DIR" ]]; then
         warn "Node.js not found — skipping MCP server build."
-        warn "Install Node.js 20+ to use Aether with Claude Code / Cursor."
+        warn "Install Node.js 20+ to use Aether Witness with Claude Code / Cursor."
     fi
 fi
 
@@ -192,13 +192,13 @@ AETHER_TOKEN="$TOKEN" "${INSTALL_DIR}/${BINARY_NAME}" --doctor
 echo ""
 
 # ── Summary ───────────────────────────────────────────────────
-printf "\n${GREEN}${BOLD}Aether installed successfully.${NC}\n\n"
+printf "\n${GREEN}${BOLD}Aether Witness installed successfully.${NC}\n\n"
 printf "  Binary:    ${INSTALL_DIR}/${BINARY_NAME}\n"
 printf "  Token:     ${CONFIG_DIR}/token\n"
 printf "  Stream:    ws://127.0.0.1:9999/stream\n"
 if [[ "$NO_AGENT" == false ]]; then
     printf "  Autostart: LaunchAgent (runs on login)\n"
-    printf "  Logs:      ~/Library/Logs/aether.log\n"
+    printf "  Logs:      ~/Library/Logs/witness.log\n"
 fi
 printf "\n"
 printf "  Connect:   websocat -H \"Authorization: Bearer \$(cat ~/.config/aether/token)\" ws://127.0.0.1:9999/stream\n"
@@ -210,15 +210,15 @@ printf "\n"
 if [[ "$MCP_BUILT" == true ]]; then
     printf "${BOLD}  MCP Integration:${NC}\n\n"
     printf "  Claude Code:\n"
-    printf "    claude mcp add --transport stdio --env AETHER_TOKEN=\"\$(cat ~/.config/aether/token)\" aether -- node %s/dist/index.js\n\n" "$MCP_DIR"
+    printf "    claude mcp add --transport stdio --env AETHER_TOKEN=\"\$(cat ~/.config/aether/token)\" aether-witness -- node %s/dist/index.js\n\n" "$MCP_DIR"
     printf "  Cursor (add to mcp.json):\n"
-    printf '    {"mcpServers":{"aether":{"type":"stdio","command":"node","args":["%s/dist/index.js"],"env":{"AETHER_TOKEN":"YOUR_TOKEN_HERE"}}}}\n' "$MCP_DIR"
+    printf '    {"mcpServers":{"aether-witness":{"type":"stdio","command":"node","args":["%s/dist/index.js"],"env":{"AETHER_TOKEN":"YOUR_TOKEN_HERE"}}}}\n' "$MCP_DIR"
     printf "    (replace YOUR_TOKEN_HERE with: cat ~/.config/aether/token)\n"
     printf "\n"
 fi
 
 if [[ "$NO_AGENT" == false ]]; then
-    info "Aether is running. Grant Accessibility permission if prompted."
+    info "Aether Witness is running. Grant Accessibility permission if prompted."
 else
-    info "Run manually: AETHER_TOKEN=\"\$(cat ~/.config/aether/token)\" aether"
+    info "Run manually: AETHER_TOKEN=\"\$(cat ~/.config/aether/token)\" witness"
 fi

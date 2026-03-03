@@ -1,6 +1,6 @@
-// aether/src/main.rs
+// witness/src/main.rs
 //
-// Aether — System-Wide UI Witness
+// Aether Witness — System-Wide UI Witness
 //
 // Pipeline:
 //
@@ -246,7 +246,7 @@ impl CircuitBreaker {
 /// Run the `--doctor` diagnostic and exit.
 fn run_doctor() {
     println!("╔══════════════════════════════════════════════════╗");
-    println!("║          Aether Doctor — Diagnostic Report       ║");
+    println!("║        Aether Witness — Diagnostic Report          ║");
     println!("╚══════════════════════════════════════════════════╝");
     println!();
 
@@ -258,7 +258,7 @@ fn run_doctor() {
             println!("NO ✗");
             println!("    → {e}");
             println!("    → Fix: System Settings > Privacy & Security > Accessibility");
-            println!("           Add the aether binary, toggle ON, restart.");
+            println!("           Add the witness binary, toggle ON, restart.");
         }
     }
     println!();
@@ -331,7 +331,7 @@ fn run_doctor() {
     println!("  Auth:   {}", if has_token { "AETHER_TOKEN is set" } else { "OPEN (no token — set AETHER_TOKEN for auth)" });
     println!("  Schema: v{SCHEMA_VERSION}");
     println!();
-    println!("  Done. If everything shows ✓ above, run `aether` to start.");
+    println!("  Done. If everything shows ✓ above, run `witness` to start.");
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────
@@ -355,7 +355,7 @@ async fn main() {
         .compact()
         .init();
 
-    info!("Aether UI Witness v{}", env!("CARGO_PKG_VERSION"));
+    info!("Aether Witness v{}", env!("CARGO_PKG_VERSION"));
     info!(
         "Poll: {POLL_INTERVAL_MS}ms | Cooldown: 200ms | Heartbeat: 5s | \
          Budget: 600 nodes / 64KB | Bus: {BUS_CAPACITY} frames | Schema: v{SCHEMA_VERSION}"
@@ -396,7 +396,7 @@ async fn main() {
 
     info!("Witness loop running. Connect a client:");
     info!("  websocat ws://127.0.0.1:{port}/stream");
-    info!("  Diagnostics: aether --doctor");
+    info!("  Diagnostics: witness --doctor");
     info!("Press Ctrl+C to stop.\n");
 
     loop {

@@ -27,22 +27,22 @@ jobs:
       - name: Create universal binary
         run: |
           lipo -create \
-            target/aarch64-apple-darwin/release/aether \
-            target/x86_64-apple-darwin/release/aether \
-            -output aether
-          chmod +x aether
-          file aether
+            target/aarch64-apple-darwin/release/witness \
+            target/x86_64-apple-darwin/release/witness \
+            -output witness
+          chmod +x witness
+          file witness
 
       - name: Package
         run: |
-          tar czf aether-${{ github.ref_name }}-macos-universal.tar.gz aether install.sh
-          shasum -a 256 aether-${{ github.ref_name }}-macos-universal.tar.gz > checksums.txt
+          tar czf aether-witness-${{ github.ref_name }}-macos-universal.tar.gz witness install.sh
+          shasum -a 256 aether-witness-${{ github.ref_name }}-macos-universal.tar.gz > checksums.txt
           cat checksums.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            aether-${{ github.ref_name }}-macos-universal.tar.gz
+            aether-witness-${{ github.ref_name }}-macos-universal.tar.gz
             checksums.txt
           generate_release_notes: true

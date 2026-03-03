@@ -1,7 +1,7 @@
 {
   "name": "aether-mcp",
-  "version": "0.3.2",
-  "description": "MCP server for Aether — System-Wide UI Witness. Exposes get_ui_state, wait_for_ui_change, and aether_doctor tools.",
+  "version": "0.4.0",
+  "description": "MCP server for Aether Witness — System-Wide UI Witness. Exposes get_ui_state, wait_for_ui_change, and aether_doctor tools.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

@@ -1,4 +1,4 @@
-// aether/src/filters.rs
+// witness/src/filters.rs
 //
 // App-Specific Filters — excludes noisy background processes from the stream.
 //

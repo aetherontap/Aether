@@ -27,7 +27,7 @@ const AETHER_TOKEN = process.env.AETHER_TOKEN ?? "";
 const WS_URL = `ws://127.0.0.1:${AETHER_PORT}/stream`;
 const HEALTH_URL = `http://127.0.0.1:${AETHER_PORT}/health`;
 const CONNECT_TIMEOUT_MS = 5_000;
-const AETHER_BIN = process.env.AETHER_BIN ?? join(homedir(), ".local", "bin", "aether");
+const AETHER_BIN = process.env.AETHER_BIN ?? join(homedir(), ".local", "bin", "witness");
 // ── Helpers ────────────────────────────────────────────────────
 /**
  * Try to auto-discover the token from ~/.config/aether/token
@@ -182,8 +182,8 @@ async function healthCheck() {
 }
 // ── MCP Server ─────────────────────────────────────────────────
 const server = new McpServer({
-    name: "aether",
-    version: "0.3.2",
+    name: "aether-witness",
+    version: "0.4.0",
 });
 // ── Tool: get_ui_state ──────────────────────────────────────────
 server.tool("get_ui_state", "Get the current UI state from Aether. Returns the latest accessibility " +

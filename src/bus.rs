@@ -1,4 +1,4 @@
-// aether/src/bus.rs
+// witness/src/bus.rs
 //
 // Context Bus — Warp WebSocket server that broadcasts the Markdown stream.
 //
@@ -122,7 +122,7 @@ pub async fn serve(port: u16, tx: Arc<broadcast::Sender<String>>) {
     let health = warp::path("health")
         .and(auth)
         .and(warp::get())
-        .map(|| warp::reply::with_status("aether: ok", warp::http::StatusCode::OK));
+        .map(|| warp::reply::with_status("witness: ok", warp::http::StatusCode::OK));
 
     // Handle auth rejections with a clean 401.
     let routes = ws_route.or(health).recover(handle_rejection);

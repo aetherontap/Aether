@@ -1,4 +1,4 @@
-// aether/src/error.rs
+// witness/src/error.rs
 //
 // Centralized error types using thiserror.
 // Every AXError code from macOS is mapped to a human-readable variant.
@@ -8,7 +8,7 @@
 
 use thiserror::Error;
 
-/// All errors that can occur in Aether.
+/// All errors that can occur in Aether Witness.
 #[derive(Error, Debug)]
 #[allow(dead_code)]
 pub enum AetherError {
@@ -17,7 +17,7 @@ pub enum AetherError {
     #[error(
         "Not trusted: grant Accessibility access in \
          System Settings > Privacy & Security > Accessibility, \
-         then restart Aether"
+         then restart Aether Witness"
     )]
     NotTrusted,
 

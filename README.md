@@ -1,6 +1,6 @@
-# Aether — System-Wide UI Witness
+# Aether Witness — System-Wide UI Witness
 
-A high-speed Rust daemon that **observes** (never controls) the macOS Accessibility Tree and streams it as a versioned JSON envelope over WebSocket. Aether is a read-only witness — it cannot click, type, or mutate any UI element.
+A high-speed Rust daemon that **observes** (never controls) the macOS Accessibility Tree and streams it as a versioned JSON envelope over WebSocket. Aether Witness is a read-only observer — it cannot click, type, or mutate any UI element. Part of the [Aetherontap](https://github.com/aetherontap) ecosystem.
 
 ```
 ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐
@@ -10,6 +10,8 @@ A high-speed Rust daemon that **observes** (never controls) the macOS Accessibil
 ```
 
 **Witness** polls `AXUIElementCreateSystemWide()` → focused app → focused element, walks up to 6 levels with global frame budgets (600 nodes, 64 KB) and IPC call budgets. **Filter** drops noisy background apps via config-driven allow/deny lists and emits JSON status frames so clients know when an app is filtered. **Delta** hashes each Markdown snapshot with XXH3, enforces a 200ms cooldown, and force-emits a heartbeat every 5s. **Redactor** strips credit cards, emails, and phone numbers. **Bus** broadcasts a versioned JSON envelope to all authenticated WebSocket clients on `localhost:{AETHER_PORT}`.
+
+Install: `brew tap aetherontap/tap && brew install aether-witness`
 
 ---
 
@@ -24,18 +26,18 @@ cd aether
 
 This will:
 1. Build the release binary
-2. Install to `~/.local/bin/aether`
+2. Install to `~/.local/bin/witness`
 3. Generate an auth token in `~/.config/aether/token`
 4. Register a LaunchAgent (auto-starts on login)
-5. Run `aether --doctor` to verify the setup
+5. Run `witness --doctor` to verify the setup
 
 ### Manual install
 
 ```bash
 cd aether
 cargo build --release
-./target/release/aether --doctor   # check everything is healthy
-./target/release/aether            # start the daemon
+./target/release/witness --doctor   # check everything is healthy
+./target/release/witness            # start the daemon
 ```
 
 ### Uninstall
@@ -48,11 +50,11 @@ cargo build --release
 
 ## Doctor Command
 
-Run `aether --doctor` (or `-d`) for a single-command diagnostic:
+Run `witness --doctor` (or `-d`) for a single-command diagnostic:
 
 ```
 ╔══════════════════════════════════════════════════╗
-║          Aether Doctor — Diagnostic Report       ║
+║        Aether Witness — Diagnostic Report          ║
 ╚══════════════════════════════════════════════════╝
 
   Accessibility trusted: YES ✓
@@ -74,16 +76,16 @@ Run `aether --doctor` (or `-d`) for a single-command diagnostic:
   Schema: v2
 ```
 
-This prints: trust status, active filter lists, sensitive mode, a sample witness (latency + node count + byte count + quality score), and bus config. Reduces support burden to "run `aether --doctor` and send the output."
+This prints: trust status, active filter lists, sensitive mode, a sample witness (latency + node count + byte count + quality score), and bus config. Reduces support burden to "run `witness --doctor` and send the output."
 
 ---
 
 ## Accessibility Permission
 
-On first run, Aether triggers the macOS permission dialog automatically via `AXIsProcessTrustedWithOptions`. If you dismiss or deny it:
+On first run, Aether Witness triggers the macOS permission dialog automatically via `AXIsProcessTrustedWithOptions`. If you dismiss or deny it:
 
 ```
-ERROR Not trusted: grant Accessibility access in System Settings > Privacy & Security > Accessibility, then restart Aether
+ERROR Not trusted: grant Accessibility access in System Settings > Privacy & Security > Accessibility, then restart Aether Witness
 ```
 
 ### Step by step
@@ -91,9 +93,9 @@ ERROR Not trusted: grant Accessibility access in System Settings > Privacy & Sec
 1. Open **System Settings** (Apple menu → System Settings).
 2. Navigate to **Privacy & Security** → **Accessibility**.
 3. Click **+** (authenticate with Touch ID / password if prompted).
-4. Navigate to the Aether binary (e.g. `target/release/aether`).
+4. Navigate to the Aether Witness binary (e.g. `target/release/witness`).
 5. Toggle **ON**.
-6. **Restart Aether.** Permission changes require a process restart.
+6. **Restart Aether Witness.** Permission changes require a process restart.
 
 ### Terminal emulator note
 
@@ -185,13 +187,13 @@ During periods of UI stability, you'll receive a heartbeat re-emission every 5 s
 
 ## MCP Integration (Claude Code / Cursor)
 
-Aether ships with a first-party MCP server (`aether-mcp/`) that gives any MCP-compatible AI host direct access to the live UI state. Three tools:
+Aether Witness ships with a first-party MCP server (`aether-mcp/`) that gives any MCP-compatible AI host direct access to the live UI state. Three tools:
 
 | Tool | Description |
 |---|---|
 | `get_ui_state()` | Snapshot of whatever the user is looking at right now. |
 | `wait_for_ui_change(timeout_ms, since_frame_id?)` | Block until the UI changes (button click, navigation, modal). |
-| `aether_doctor()` | Run `aether --doctor` diagnostics. |
+| `aether_doctor()` | Run `witness --doctor` diagnostics. |
 
 ### Setup
 
@@ -207,7 +209,7 @@ npm run build
 claude mcp add \
   --transport stdio \
   --env AETHER_TOKEN="$(cat ~/.config/aether/token)" \
-  aether -- node /path/to/aether/aether-mcp/dist/index.js
+  aether-witness -- node /path/to/aether/aether-mcp/dist/index.js
 ```
 
 ### Cursor
@@ -217,7 +219,7 @@ Add to your `mcp.json` (project or global):
 ```json
 {
   "mcpServers": {
-    "aether": {
+    "aether-witness": {
       "type": "stdio",
       "command": "node",
       "args": ["/path/to/aether/aether-mcp/dist/index.js"],
@@ -239,13 +241,13 @@ If `AETHER_TOKEN` is not set in the environment, the MCP server automatically re
 |---|---|---|
 | `AETHER_TOKEN` | auto-discover | Bearer token for auth. |
 | `AETHER_PORT` | `9999` | WebSocket port (must match daemon). |
-| `AETHER_BIN` | `~/.local/bin/aether` | Path to the `aether` binary (for `aether_doctor`). |
+| `AETHER_BIN` | `~/.local/bin/witness` | Path to the `witness` binary (for `aether_doctor`). |
 
 ---
 
 ## Pipe into Claude 4.6
 
-The `examples/` folder contains ready-to-run scripts that connect Aether's WebSocket to Claude's API as a live system prompt:
+The `examples/` folder contains ready-to-run scripts that connect Aether Witness's WebSocket to Claude's API as a live system prompt:
 
 ### Python
 
@@ -292,22 +294,22 @@ Both scripts:
 
 ```bash
 # Allow all apps (pass-through mode):
-AETHER_ALLOW="*" aether
+AETHER_ALLOW="*" witness
 
 # Only watch browsers:
-AETHER_ALLOW="Chrome,Firefox,Safari,Arc" aether
+AETHER_ALLOW="Chrome,Firefox,Safari,Arc" witness
 
 # Add a custom noisy app to the deny list:
-AETHER_DENY="MyNoisyDaemon" aether
+AETHER_DENY="MyNoisyDaemon" witness
 
 # Add extra apps without replacing the built-in allow list:
-AETHER_ALLOW_EXTRA="MyInternalTool,Figma" aether
+AETHER_ALLOW_EXTRA="MyInternalTool,Figma" witness
 
 # Run on a custom port:
-AETHER_PORT=8080 aether
+AETHER_PORT=8080 witness
 
 # Sensitive mode — never read text values:
-AETHER_SENSITIVE=1 aether
+AETHER_SENSITIVE=1 witness
 ```
 
 ### Source Constants
@@ -438,8 +440,8 @@ aether/
 │   └── src/
 │       └── index.ts          ← 3 tools: get_ui_state, wait_for_ui_change, aether_doctor
 ├── examples/
-│   ├── claude_pipe.py        ← Python: Aether → Claude 4.6 system prompt
-│   └── claude_pipe.ts        ← TypeScript: Aether → Claude 4.6 system prompt
+│   ├── claude_pipe.py        ← Python: Aether Witness → Claude 4.6 system prompt
+│   └── claude_pipe.ts        ← TypeScript: Aether Witness → Claude 4.6 system prompt
 └── src/
     ├── main.rs               ← Orchestrator + circuit breaker + metrics + doctor
     ├── witness.rs            ← AXUIElement FFI + frame budgets + sensitive mode
@@ -470,7 +472,7 @@ aether/
 
 **UX**
 3. **Filtered-app status frames** — when a focused app is dropped by the filter, a JSON status frame `{"type":"status","state":"filtered","app":"...","hint":"..."}` is emitted on the bus. Clients can distinguish "filtered" from "broken" without reading server logs.
-4. **One-command installer** — `install.sh` builds the binary, installs to `~/.local/bin/aether`, generates an auth token in `~/.config/aether/token`, registers a LaunchAgent (auto-starts on login, restarts on crash), and runs `aether --doctor`. Supports `--no-agent` (skip LaunchAgent) and `--uninstall`.
+4. **One-command installer** — `install.sh` builds the binary, installs to `~/.local/bin/witness`, generates an auth token in `~/.config/aether/token`, registers a LaunchAgent (auto-starts on login, restarts on crash), and runs `witness --doctor`. Supports `--no-agent` (skip LaunchAgent) and `--uninstall`.
 
 ### v0.3.0 — Stress-Test Hardening
 
@@ -495,7 +497,7 @@ aether/
 1. **AXValue error sentinel suppression** — `ax_multi_attr()` now detects AXValue objects with type `kAXValueTypeAXError` (returned inline by `AXUIElementCopyMultipleAttributeValues`) via `AXValueGetType`/`AXValueGetTypeID` and suppresses them as `None`. Previously, these fell through to `CFCopyDescription`, producing noisy `"AXErrorNoValue"` strings that polluted Markdown and caused XXH3 hash churn.
 2. **Quality score** — every frame now includes a `quality` object in the JSON envelope: `focus_resolved` (bool), `title_coverage` (fraction of nodes with titles), `label_coverage` (fraction with value/description), and a composite `score` (0–100). Gives LLMs and dashboards a quick signal about snapshot trustworthiness without parsing Markdown.
 3. **Schema v2** — envelope now includes the `quality` field. Bumped `SCHEMA_VERSION` to 2.
-4. **Doctor upgrade** — `aether --doctor` now prints quality score alongside the sample witness.
+4. **Doctor upgrade** — `witness --doctor` now prints quality score alongside the sample witness.
 
 ### v0.2.0 — Round 3: Production Guardrails
 
@@ -505,7 +507,7 @@ aether/
 3. **Circuit breaker** — ticks exceeding 150ms are logged; 3 consecutive overruns for the same app trigger a 10-second backoff. No thread killing — graceful degradation.
 
 **Observability**
-4. **Doctor command** — `aether --doctor` prints: trust status, active filter lists, sensitive mode, sample witness (latency + node count + byte count), bus config. Single command for support/debugging.
+4. **Doctor command** — `witness --doctor` prints: trust status, active filter lists, sensitive mode, sample witness (latency + node count + byte count), bus config. Single command for support/debugging.
 5. **Structured metrics** — logged every 30s via tracing: tick median/p95/max, emit/suppress/overrun counts, AX error counts by type.
 
 **Versioned API**
@@ -533,7 +535,7 @@ aether/
 
 ## Security Posture
 
-**Aether is observe-only.** It reads the Accessibility Tree via `AXUIElementCopy*` APIs. It has no ability to perform actions (`AXUIElementPerformAction`), set values (`AXUIElementSetAttributeValue`), or synthesize input events. There is no action API, no RPC endpoint, and no command channel.
+**Aether Witness is observe-only.** It reads the Accessibility Tree via `AXUIElementCopy*` APIs. It has no ability to perform actions (`AXUIElementPerformAction`), set values (`AXUIElementSetAttributeValue`), or synthesize input events. There is no action API, no RPC endpoint, and no command channel.
 
 | Property | Status | Notes |
 |---|---|---|
@@ -554,7 +556,7 @@ For production deployments beyond a single developer machine, always set `AETHER
 2. **Permission wall.** OS-level security boundary; no workaround.
 3. **Some apps hide their tree.** Electron apps generally expose rich trees. Games/custom-rendered UIs may be minimal.
 4. **Single-app focus.** Only the frontmost application is witnessed. Multi-app observation is architectural future work.
-5. **Read-only.** Aether cannot click, type, or perform actions. It is an observer, not an operator. Pair it with a separate action layer if you need computer-use control.
+5. **Read-only.** Aether Witness cannot click, type, or perform actions. It is an observer, not an operator. Pair it with a separate action layer if you need computer-use control.
 6. **Single-tier cooldown.** All event types share 200ms. Two-tier (scroll vs text entry) is future work.
 7. **Fixed sibling caps.** Adaptive caps based on subtree size are future work.
 8. **No signing/notarization.** Requires your Apple Developer identity.

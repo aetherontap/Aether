@@ -1,4 +1,4 @@
-// aether/src/witness.rs
+// witness/src/witness.rs
 //
 // The Witness: reads the macOS Accessibility Tree from external processes.
 //
@@ -1187,21 +1187,21 @@ mod platform {
     pub fn check_trusted() -> Result<()> {
         Err(AetherError::Ax {
             code: -1,
-            message: "Aether requires macOS — the Accessibility API is not available",
+            message: "Aether Witness requires macOS — the Accessibility API is not available",
         })
     }
 
     pub fn focused_app_name() -> Result<String> {
         Err(AetherError::Ax {
             code: -1,
-            message: "Aether requires macOS — the Accessibility API is not available",
+            message: "Aether Witness requires macOS — the Accessibility API is not available",
         })
     }
 
     pub fn witness() -> Result<(String, UiNode, bool)> {
         Err(AetherError::Ax {
             code: -1,
-            message: "Aether requires macOS — the Accessibility API is not available",
+            message: "Aether Witness requires macOS — the Accessibility API is not available",
         })
     }
 

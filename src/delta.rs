@@ -1,4 +1,4 @@
-// aether/src/delta.rs
+// witness/src/delta.rs
 //
 // Delta Stream — debounced state change detection with smart throttling.
 //

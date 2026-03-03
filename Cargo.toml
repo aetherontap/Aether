@@ -1,9 +1,13 @@
 [package]
-name = "aether"
-version = "0.3.2"
+name = "aether-witness"
+version = "0.4.0"
 edition = "2021"
 description = "High-speed read-only UI Witness — observes the macOS Accessibility Tree and streams it as real-time Markdown over WebSocket"
 license = "MIT"
+
+[[bin]]
+name = "witness"
+path = "src/main.rs"
 
 [dependencies]
 # Async runtime — full feature set for timers, IO, spawn

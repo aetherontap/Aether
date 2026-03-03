@@ -31,7 +31,7 @@ const WS_URL = `ws://127.0.0.1:${AETHER_PORT}/stream`;
 const HEALTH_URL = `http://127.0.0.1:${AETHER_PORT}/health`;
 const CONNECT_TIMEOUT_MS = 5_000;
 const AETHER_BIN =
-  process.env.AETHER_BIN ?? join(homedir(), ".local", "bin", "aether");
+  process.env.AETHER_BIN ?? join(homedir(), ".local", "bin", "witness");
 
 // ── Helpers ────────────────────────────────────────────────────
 
@@ -222,8 +222,8 @@ async function healthCheck(): Promise<{ ok: boolean; detail: string }> {
 // ── MCP Server ─────────────────────────────────────────────────
 
 const server = new McpServer({
-  name: "aether",
-  version: "0.3.2",
+  name: "aether-witness",
+  version: "0.4.0",
 });
 
 // ── Tool: get_ui_state ──────────────────────────────────────────

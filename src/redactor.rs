@@ -1,4 +1,4 @@
-// aether/src/redactor.rs
+// witness/src/redactor.rs
 //
 // Privacy Redactor — fast regex pass that strips PII before
 // any Markdown string leaves the process boundary.
