@@ -1,0 +1,243 @@
+---
+description: Aether Semantic Bus — WebSocket protocol and schema for building Aether-aware plugins
+globs: "**/*.{rs,ts,js,py,mjs}"
+alwaysApply: false
+---
+
+# Aether Semantic Bus — Plugin Developer Guide
+
+You are building a plugin, extension, or agent that consumes the Aether
+Semantic Bus. Aether is **read-only** — it observes the UI tree but cannot
+click, type, or perform any actions. This file documents the WebSocket
+protocol, message format, and conventions you MUST follow.
+
+## Connection
+
+- **Endpoint**: `ws://127.0.0.1:{port}/stream` (default port 9999, configurable via `AETHER_PORT` env var)
+- **Protocol**: Standard WebSocket (RFC 6455), text frames only.
+- **Health check**: `GET http://127.0.0.1:{port}/health` → `200 aether: ok`
+- **Authentication**: When `AETHER_TOKEN` is set on the server, clients
+  must authenticate via `Authorization: Bearer <token>` header (during
+  the HTTP upgrade) or `?token=<token>` query param. If no token is
+  configured, access is open (localhost only).
+- **Reconnection**: The server does not push a backlog. On reconnect you
+  receive only new frames. Implement exponential backoff (1s, 2s, 4s…).
+
+## Message Format
+
+Each WebSocket text frame is a **JSON envelope** (schema v2):
+
+```json
+{
+  "schema_version": 2,
+  "frame_id": 42,
+  "timestamp_ms": 1709312345678,
+  "app_name": "Google Chrome",
+  "markdown": "# [App: Chrome]\n\n- *[AXApplication: \"Google Chrome\"]\n  ...",
+  "stats": {
+    "node_count": 47,
+    "byte_count": 2341,
+    "truncated": false,
+    "witness_ms": 12.3
+  },
+  "quality": {
+    "focus_resolved": true,
+    "title_coverage": 0.64,
+    "label_coverage": 0.32,
+    "score": 89
+  }
+}
+```
+
+### Envelope fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `schema_version` | `u32` | Always `2` in this version. Bump = breaking change. |
+| `frame_id` | `u64` | Monotonically increasing per process lifetime. |
+| `timestamp_ms` | `u128` | Unix epoch milliseconds. |
+| `app_name` | `string` | Focused application's AXTitle. |
+| `markdown` | `string` | The Markdown-rendered accessibility tree (see below). |
+| `stats.node_count` | `usize` | Nodes rendered in this frame. |
+| `stats.byte_count` | `usize` | Byte length of the Markdown. |
+| `stats.truncated` | `bool` | `true` if frame budget was exceeded (600 nodes or 64 KB). |
+| `stats.witness_ms` | `f64` | AX tree walk latency in milliseconds. |
+| `quality.focus_resolved` | `bool` | `true` if the focused element was found; `false` = shallow app-root fallback. |
+| `quality.title_coverage` | `f64` | Fraction of nodes with a non-empty title (0.0 – 1.0). |
+| `quality.label_coverage` | `f64` | Fraction of nodes with a value or description (0.0 – 1.0). |
+| `quality.score` | `u8` | Composite quality signal 0 – 100 (40 pts focus + 30 pts title + 20 pts label + 10 pts min-tree). |
+
+### Markdown structure (inside `markdown` field)
+
+```markdown
+# [App: <application name>]
+
+- *[<AXRole>: "<AXTitle>": val="<AXValue>": desc="<AXDescription>"]
+  - *[<AXRole>: "<AXTitle>"]
+    - *[<AXRole>: val="<content>"]          ← focused element (deepest *)
+    - [<AXRole>: "<AXTitle>"]               ← sibling (no *)
+  - [<AXRole>: "<AXTitle>"]                 ← sibling at parent level
+```
+
+### Key conventions
+
+| Token | Meaning |
+|-------|---------|
+| `# [App: X]` | The H1 header always names the focused application. |
+| `*` prefix | Node is on the **focus path** — from the app root to the focused UI element. The deepest `*` node is where the user's cursor/keyboard focus is. |
+| No `*` | Sibling context — nearby elements for spatial awareness. |
+| `val="…"` | The element's AXValue (text field content, slider position, etc.). Omitted when `AETHER_SENSITIVE=1`. |
+| `desc="…"` | The element's AXDescription (accessibility label). Omitted when `AETHER_SENSITIVE=1`. |
+| `"…"` after role | The element's AXTitle (button label, window title, etc.). |
+| `[REDACTED]` | PII was detected and stripped (email, credit card, or phone pattern). |
+| `… (truncated)` | Frame budget exceeded — not all nodes were rendered. |
+
+### AXRole vocabulary (common values)
+
+| Role | Typical UI element |
+|------|---------------------|
+| `AXApplication` | Top-level app |
+| `AXWindow` | Application window |
+| `AXToolbar` | Toolbar container |
+| `AXButton` | Clickable button |
+| `AXTextField` | Single-line text input |
+| `AXTextArea` | Multi-line text input |
+| `AXStaticText` | Label / read-only text |
+| `AXGroup` | Generic container |
+| `AXWebArea` | Web content region (browsers) |
+| `AXList` | List container |
+| `AXRow` | Row in a table or list |
+| `AXMenuBar` | Application menu bar |
+| `AXMenuItem` | Single menu item |
+| `AXTabGroup` | Tab strip |
+| `AXScrollArea` | Scrollable region |
+| `AXImage` | Image element |
+| `AXCheckBox` | Checkbox |
+| `AXRadioButton` | Radio button |
+| `AXSlider` | Slider control |
+| `AXPopUpButton` | Dropdown/popup |
+| `AXLink` | Hyperlink (in web content) |
+
+### Depth and scope
+
+- Maximum tree depth: **6 levels**.
+- Maximum nodes per frame: **600**.
+- Maximum bytes per frame: **64 KB**.
+- Only the **focused application** is streamed.
+- Background/system apps are filtered and never appear on the bus.
+
+## Timing and Throttling
+
+- **Poll rate**: ~100ms (10 fps).
+- **Emission rate**: Throttled to at most **1 frame per 200ms** (5 fps max).
+- **Heartbeat**: At least 1 frame every **5 seconds**, even if nothing changed.
+- **Dedup**: Frames are hashed with XXH3. Identical consecutive states
+  produce zero traffic (until the heartbeat fires).
+- **Lag**: If your client falls behind, you'll receive a JSON warning frame:
+  ```json
+  {"type":"warning","message":"skipped N frames — client too slow","skipped":N}
+  ```
+  This is valid JSON (not a bare string), so `JSON.parse()` will not throw.
+  Distinguish it from normal frames by checking for `"type":"warning"` — regular
+  data envelopes have no `type` field.
+- **Circuit breaker**: If an app causes >150ms ticks 3× in a row, it's
+  backed off for 10 seconds. You may see a gap in frames during this window.
+- **Filtered-app status**: When the focused app is not on the allow list,
+  you'll receive a status frame:
+  ```json
+  {"type":"status","state":"filtered","app":"SomeApp","hint":"set AETHER_ALLOW_EXTRA=SomeApp to include this app"}
+  ```
+  Check `"type":"status"` to distinguish from data envelopes and warnings.
+
+## Non-data frame types
+
+Regular data envelopes have `schema_version`, `frame_id`, etc. but no `type`
+field. Non-data frames always have a `type` field:
+
+| `type` | When | Fields |
+|--------|------|--------|
+| `"warning"` | Client is lagging | `message`, `skipped` |
+| `"status"` | Focused app was filtered | `state`, `app`, `hint` |
+
+Always check for the presence of `type` first. If absent, treat as a data envelope.
+
+## Best practices for plugin authors
+
+1. **Parse the JSON envelope first**, then extract `markdown`:
+   ```python
+   data = json.loads(frame)
+   md = data["markdown"]
+   app = data["app_name"]
+   ```
+
+2. **Check `schema_version`** — if it's not `2`, your parser may need updating.
+
+3. **Use `frame_id`** for ordering and dedup on your side.
+
+4. **Find the focused element** by scanning for the deepest `*`-prefixed line.
+
+5. **Don't parse every frame**. Cache the last frame and diff against it
+   if you need to detect specific changes.
+
+6. **Respect the cooldown**. If you're sending frames to an LLM, the 200ms
+   throttle already rate-limits for you. Don't add artificial delays.
+
+7. **Handle `[REDACTED]`** gracefully. Treat it as opaque content.
+
+8. **Handle `truncated: true`** — the tree is incomplete. Don't assume
+   the full app UI is represented.
+
+9. **Reconnect cleanly**. The server will drop your connection if you stop
+   reading. Always drain incoming frames even if you're not processing them.
+
+## Example: minimal Python consumer
+
+```python
+import asyncio, json, websockets
+
+async def main():
+    async with websockets.connect("ws://localhost:9999/stream") as ws:
+        async for raw in ws:
+            frame = json.loads(raw)
+            print(f"[{frame['app_name']}] {frame['stats']['node_count']} nodes, "
+                  f"{frame['stats']['witness_ms']:.1f}ms")
+            print(frame["markdown"][:200])
+
+asyncio.run(main())
+```
+
+## Example: inject into an LLM system prompt
+
+See `examples/claude_pipe.py` and `examples/claude_pipe.ts` for full
+implementations that pipe the bus into Claude 4.6's system prompt.
+
+The pattern is:
+1. Maintain a `latest_frame` variable updated by the WebSocket.
+2. On each user query, extract `markdown` from the JSON envelope.
+3. Inject it into the system prompt inside `<screen_context>` tags.
+4. The LLM can then reference specific UI elements by role, title, and value.
+
+## MCP server (`aether-mcp/`)
+
+Aether ships a first-party MCP server that wraps the WebSocket bus
+into three tools for Claude Code, Cursor, and any MCP host:
+
+| Tool | Input | Description |
+|------|-------|-------------|
+| `get_ui_state` | (none) | Fetch the latest frame from the bus. Returns a Markdown summary with app name, node count, quality score, and the accessibility tree. |
+| `wait_for_ui_change` | `timeout_ms` (int, 500–60000, default 10000), `since_frame_id` (int, optional) | Subscribe to the bus and block until a different `frame_id` arrives or the timeout expires. If `since_frame_id` is provided, changes are measured against that frame; otherwise the first received data frame is the baseline. Returns the new frame or a timeout notice. |
+| `aether_doctor` | (none) | Shell out to `aether --doctor` and return the diagnostic output plus a health-check result. |
+
+### Frame type handling
+
+The MCP server distinguishes data frames (no `type` field) from
+non-data frames (`type: "warning"`, `type: "status"`) and formats
+them appropriately. `wait_for_ui_change` only triggers on data frame
+changes — warnings and status frames are ignored.
+
+### Auth
+
+The MCP server reads `AETHER_TOKEN` from the environment. If not set,
+it auto-discovers from `~/.config/aether/token`. The token is passed
+via the `?token=` query param on the WebSocket connection and via
+`Authorization: Bearer` on the health check.

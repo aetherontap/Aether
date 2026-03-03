@@ -1,0 +1,40 @@
+[package]
+name = "aether"
+version = "0.3.2"
+edition = "2021"
+description = "High-speed read-only UI Witness — observes the macOS Accessibility Tree and streams it as real-time Markdown over WebSocket"
+license = "MIT"
+
+[dependencies]
+# Async runtime — full feature set for timers, IO, spawn
+tokio = { version = "1", features = ["full"] }
+
+# Serialization (used for versioned JSON envelope)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# HTTP / WebSocket server
+warp = "0.3"
+
+# Error handling — derive Error for all error types
+thiserror = "1.0"
+
+# Fast non-cryptographic hashing for delta detection
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+# PII redaction
+regex = "1.10"
+
+# Structured logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Required by warp websockets
+futures-util = "0.3"
+
+# macOS Accessibility API — raw C bindings to AXUIElement*
+# These only compile on macOS (guarded by cfg).
+[target.'cfg(target_os = "macos")'.dependencies]
+accessibility-sys = "0.2.0"
+core-foundation = "0.9"
+core-foundation-sys = "0.8"

@@ -1,0 +1,33 @@
+---
+description: Idiomatic Rust conventions for the Aether project
+globs: "**/*.rs"
+alwaysApply: true
+---
+
+# Rust Rules — Aether
+
+## Error Handling
+- NEVER use `.unwrap()` or `.expect()` in production code paths.
+- Use `?` operator with `thiserror`-derived error enums everywhere.
+- Map foreign errors with `#[from]` or explicit `.map_err()`.
+- Acceptable `.unwrap()`: compile-time-known regex patterns, annotated with a comment.
+
+## Safety
+- Every `unsafe` block MUST have a `// SAFETY:` comment explaining the invariant.
+- Wrap each raw AXUIElement* FFI call in a safe Rust function.
+- Document the Accessibility permission requirement on any public function that calls AX APIs.
+
+## Performance
+- Tree depth hard-capped at 6 levels. No exceptions.
+- Focused-element-first traversal: walk `kAXFocusedUIElement` then siblings, not the full window tree.
+- Use `xxh3_64` (not SHA/blake) for state hashing — this is a latency-sensitive hot path.
+
+## Async
+- `tokio` is the sole async runtime. Never block with `std::thread::sleep`.
+- `tokio::sync::broadcast` for fan-out to WebSocket clients.
+
+## Style
+- Types: PascalCase. Functions: snake_case. Constants: SCREAMING_SNAKE_CASE.
+- Keep `main.rs` thin — delegate to modules.
+- `#[must_use]` on functions returning important values.
+- `cargo clippy -- -D warnings` must pass.

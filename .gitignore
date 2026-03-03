@@ -1,0 +1,24 @@
+# Rust
+/target/
+
+# Node
+aether-mcp/node_modules/
+
+# macOS
+.DS_Store
+*.dSYM/
+
+# Test artifacts from earlier debugging
+ax_test
+ax_test2
+ax_test.swift
+ax_test2.swift
+
+# Claude Code local settings
+.claude/
+
+# Editor
+.vscode/
+*.swp
+*.swo
+*~
