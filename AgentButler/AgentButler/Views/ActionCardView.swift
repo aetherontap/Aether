@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ActionCardView: View {
     let card: ActionCard
+    let showAgentTrace: Bool
+    let hapticFeedback: Bool
     let onApprove: () -> Void
     let onEdit: () -> Void
     let onReject: () -> Void
@@ -32,8 +34,8 @@ struct ActionCardView: View {
                 }
             }
 
-            // Agent trace (expandable)
-            if !card.agentTrace.isEmpty {
+            // Agent trace (expandable, gated by settings)
+            if showAgentTrace, !card.agentTrace.isEmpty {
                 DisclosureGroup(isExpanded: $showTrace) {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(card.agentTrace) { step in
@@ -81,7 +83,12 @@ struct ActionCardView: View {
 
             // Action buttons
             HStack(spacing: 12) {
-                Button(action: onReject) {
+                Button {
+                    if hapticFeedback {
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    }
+                    onReject()
+                } label: {
                     Label("Reject", systemImage: "xmark")
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
@@ -90,7 +97,12 @@ struct ActionCardView: View {
                 .buttonStyle(.bordered)
                 .tint(.red)
 
-                Button(action: onEdit) {
+                Button {
+                    if hapticFeedback {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    onEdit()
+                } label: {
                     Label("Edit", systemImage: "pencil")
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
@@ -99,7 +111,12 @@ struct ActionCardView: View {
                 .buttonStyle(.bordered)
                 .tint(.orange)
 
-                Button(action: onApprove) {
+                Button {
+                    if hapticFeedback {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                    onApprove()
+                } label: {
                     Label("Approve", systemImage: "checkmark")
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
@@ -118,6 +135,8 @@ struct ActionCardView: View {
 #Preview {
     ActionCardView(
         card: ActionCard.sampleCards[0],
+        showAgentTrace: true,
+        hapticFeedback: true,
         onApprove: {},
         onEdit: {},
         onReject: {}

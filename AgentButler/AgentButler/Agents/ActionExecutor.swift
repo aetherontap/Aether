@@ -28,15 +28,14 @@ final class ActionExecutor: Sendable {
     private func executeEmailAction(_ action: ProposedAction) async {
         let subject = action.metadata["subject"] ?? ""
         let to = action.metadata["to"] ?? ""
-
         let body = action.preFilledContent ?? ""
-        let encodedSubject = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let encodedBody = body.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let encodedTo = to.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
 
-        // Try Gmail first, then mailto
-        let gmailURL = "googlegmail:///co?to=\(encodedTo)&subject=\(encodedSubject)&body=\(encodedBody)"
-        let mailtoURL = "mailto:\(encodedTo)?subject=\(encodedSubject)&body=\(encodedBody)"
+        let queryString = Self.encodeQueryParams([
+            "to": to, "subject": subject, "body": body
+        ])
+
+        let gmailURL = "googlegmail:///co?\(queryString)"
+        let mailtoURL = "mailto:\(Self.percentEncode(to))?\(Self.encodeQueryParams(["subject": subject, "body": body]))"
 
         if await !openURL(gmailURL) {
             await openURL(mailtoURL)
@@ -47,8 +46,7 @@ final class ActionExecutor: Sendable {
 
     private func executeWhatsAppAction(_ action: ProposedAction) async {
         let text = action.preFilledContent ?? ""
-        let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        let urlString = "whatsapp://send?text=\(encoded)"
+        let urlString = "whatsapp://send?\(Self.encodeQueryParams(["text": text]))"
         await openURL(urlString)
     }
 
@@ -56,9 +54,9 @@ final class ActionExecutor: Sendable {
 
     private func executeAmazonAction(_ action: ProposedAction) async {
         if let product = action.metadata["product"] {
-            let encoded = product.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            let urlString = "com.amazon.mobile.shopping://www.amazon.com/s?k=\(encoded)"
-            let webFallback = "https://www.amazon.com/s?k=\(encoded)"
+            let query = Self.encodeQueryParams(["k": product])
+            let urlString = "com.amazon.mobile.shopping://www.amazon.com/s?\(query)"
+            let webFallback = "https://www.amazon.com/s?\(query)"
             if await !openURL(urlString) {
                 await openURL(webFallback)
             }
@@ -108,6 +106,25 @@ final class ActionExecutor: Sendable {
                 UIPasteboard.general.string = content
             }
         }
+    }
+
+    // MARK: - URL Encoding
+
+    /// Properly encodes query parameter values, escaping &, =, +, and other reserved characters.
+    private static let queryValueAllowed: CharacterSet = {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+#")
+        return allowed
+    }()
+
+    private static func percentEncode(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? ""
+    }
+
+    private static func encodeQueryParams(_ params: [String: String]) -> String {
+        params.map { key, value in
+            "\(percentEncode(key))=\(percentEncode(value))"
+        }.joined(separator: "&")
     }
 
     // MARK: - URL Opening

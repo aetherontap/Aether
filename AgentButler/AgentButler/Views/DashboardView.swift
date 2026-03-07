@@ -87,6 +87,8 @@ struct DashboardView: View {
                 ForEach(appState.actionCards.filter { $0.status == .pending }) { card in
                     ActionCardView(
                         card: card,
+                        showAgentTrace: appState.settings.showAgentTrace,
+                        hapticFeedback: appState.settings.hapticFeedback,
                         onApprove: {
                             Task { await appState.approveCard(card) }
                         },

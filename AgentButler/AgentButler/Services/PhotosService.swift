@@ -1,5 +1,6 @@
 import Photos
 import UIKit
+import os
 
 /// Monitors the Photos library for new receipt images.
 actor PhotosService {
@@ -32,22 +33,18 @@ actor PhotosService {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.deliveryMode = .highQualityFormat
-            options.isSynchronous = false
+            // Use synchronous delivery to guarantee exactly one callback
+            options.isSynchronous = true
             options.isNetworkAccessAllowed = true
-            // Prevent the handler from being called twice (degraded + full quality)
-            options.resizeMode = .exact
 
-            var hasResumed = false
+            // isSynchronous guarantees a single callback on the calling thread,
+            // eliminating the data race from multiple async callbacks.
             PHImageManager.default().requestImage(
                 for: asset,
                 targetSize: CGSize(width: 1024, height: 1024),
                 contentMode: .aspectFit,
                 options: options
-            ) { image, info in
-                // Guard against multiple callbacks (can happen even with .highQualityFormat)
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                guard !hasResumed, !isDegraded else { return }
-                hasResumed = true
+            ) { image, _ in
                 continuation.resume(returning: image)
             }
         }

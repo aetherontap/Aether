@@ -8,18 +8,23 @@ final class AppState: ObservableObject {
     @Published var isScanning = false
     @Published var lastScanDate: Date?
     @Published var settings = AppSettings() {
-        didSet { persistState() }
+        didSet {
+            guard !isLoadingState else { return }
+            persistState()
+        }
     }
 
     private let agentOrchestrator = AgentOrchestrator()
+    private var isLoadingState = false
 
     init() {
         loadPersistedState()
+        loadBackgroundCards()
         loadSampleCards()
     }
 
     func refreshIfNeeded() async {
-        guard !isScanning else { return }
+        guard !isScanning, settings.autoScanOnOpen else { return }
         await runFullScan()
     }
 
@@ -40,11 +45,10 @@ final class AppState: ObservableObject {
                 }
             }
         }
+        await updateLiveActivity()
     }
 
     func approveCard(_ card: ActionCard) async {
-        // Capture the card ID before the suspension point, then re-lookup after.
-        // The index may shift while executeAction is awaited.
         let cardId = card.id
         if let index = actionCards.firstIndex(where: { $0.id == cardId }) {
             actionCards[index].status = .approved
@@ -55,12 +59,14 @@ final class AppState: ObservableObject {
         withAnimation {
             actionCards.removeAll { $0.id == cardId }
         }
+        await updateLiveActivity()
     }
 
     func rejectCard(_ card: ActionCard) {
         withAnimation {
             actionCards.removeAll { $0.id == card.id }
         }
+        Task { await updateLiveActivity() }
     }
 
     func connectService(_ service: ServiceType) {
@@ -74,6 +80,9 @@ final class AppState: ObservableObject {
     }
 
     private func loadPersistedState() {
+        isLoadingState = true
+        defer { isLoadingState = false }
+
         if let data = UserDefaults.standard.data(forKey: "connectedServices"),
            let services = try? JSONDecoder().decode(Set<ServiceType>.self, from: data) {
             connectedServices = services
@@ -93,7 +102,31 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func loadBackgroundCards() {
+        let bgCards = BackgroundTaskManager.loadPendingCards()
+        for card in bgCards where !actionCards.contains(where: { $0.id == card.id }) {
+            actionCards.insert(card, at: 0)
+        }
+        BackgroundTaskManager.clearPendingCards()
+    }
+
     private func loadSampleCards() {
         actionCards = ActionCard.sampleCards
+    }
+
+    // MARK: - Live Activity
+
+    private func updateLiveActivity() async {
+        let pending = actionCards.filter { $0.status == .pending }
+        if pending.isEmpty {
+            await LiveActivityManager.shared.endActivity()
+        } else {
+            let top = pending[0]
+            await LiveActivityManager.shared.updateActivity(
+                pendingCount: pending.count,
+                topAction: top.title,
+                service: top.sourceService.rawValue
+            )
+        }
     }
 }

@@ -76,6 +76,7 @@ final class BackgroundTaskManager: Sendable {
             let cards = await orchestrator.runFullScan(services: services)
 
             if !cards.isEmpty {
+                persistPendingCards(cards)
                 await sendNotification(
                     title: "AgentButler",
                     body: "\(cards.count) action\(cards.count == 1 ? "" : "s") ready for your review"
@@ -102,6 +103,7 @@ final class BackgroundTaskManager: Sendable {
             let cards = await orchestrator.runFullScan(services: services)
 
             if !cards.isEmpty {
+                persistPendingCards(cards)
                 await sendNotification(
                     title: "Morning Review",
                     body: "\(cards.count) item\(cards.count == 1 ? "" : "s") need your attention today"
@@ -120,6 +122,33 @@ final class BackgroundTaskManager: Sendable {
     }
 
     // MARK: - Helpers
+
+    private func persistPendingCards(_ cards: [ActionCard]) {
+        // Merge with any existing pending cards from prior background scans
+        var existing = loadPendingCards()
+        for card in cards where !existing.contains(where: { $0.id == card.id }) {
+            existing.append(card)
+        }
+        if let data = try? JSONEncoder().encode(existing) {
+            UserDefaults.standard.set(data, forKey: "pendingBackgroundCards")
+        }
+    }
+
+    static func loadPendingCards() -> [ActionCard] {
+        guard let data = UserDefaults.standard.data(forKey: "pendingBackgroundCards"),
+              let cards = try? JSONDecoder().decode([ActionCard].self, from: data) else {
+            return []
+        }
+        return cards
+    }
+
+    static func clearPendingCards() {
+        UserDefaults.standard.removeObject(forKey: "pendingBackgroundCards")
+    }
+
+    private func loadPendingCards() -> [ActionCard] {
+        Self.loadPendingCards()
+    }
 
     private func loadConnectedServices() -> Set<ServiceType> {
         guard let data = UserDefaults.standard.data(forKey: "connectedServices"),
