@@ -1,0 +1,182 @@
+import Foundation
+import AuthenticationServices
+
+/// Handles OAuth authentication flows for Gmail, Outlook, and Plaid.
+/// Uses ASWebAuthenticationSession for secure, in-app browser authentication.
+@MainActor
+final class OAuthService: NSObject, ObservableObject {
+
+    enum OAuthProvider {
+        case google
+        case microsoft
+        case plaid
+
+        var authorizationURL: String {
+            switch self {
+            case .google:
+                return "https://accounts.google.com/o/oauth2/v2/auth"
+            case .microsoft:
+                return "https://login.microsoftonline.com/common/oauth2/v2/authorize"
+            case .plaid:
+                return "" // Plaid uses its own SDK, not direct OAuth
+            }
+        }
+
+        var tokenURL: String {
+            switch self {
+            case .google:
+                return "https://oauth2.googleapis.com/token"
+            case .microsoft:
+                return "https://login.microsoftonline.com/common/oauth2/v2/token"
+            case .plaid:
+                return ""
+            }
+        }
+
+        var scopes: [String] {
+            switch self {
+            case .google:
+                return ["https://www.googleapis.com/auth/gmail.readonly",
+                        "https://www.googleapis.com/auth/gmail.compose"]
+            case .microsoft:
+                return ["https://graph.microsoft.com/Mail.ReadWrite"]
+            case .plaid:
+                return []
+            }
+        }
+
+        var callbackScheme: String {
+            return "agentbutler"
+        }
+    }
+
+    // MARK: - Public
+
+    func authenticate(provider: OAuthProvider) async throws -> String {
+        // In production, replace these with your actual OAuth client IDs.
+        // These are placeholders that need to be configured in your developer console.
+        let clientId = "YOUR_\(provider)_CLIENT_ID"
+        let redirectURI = "\(provider.callbackScheme)://oauth/callback"
+        let scopes = provider.scopes.joined(separator: " ")
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+
+        let authURL = "\(provider.authorizationURL)?client_id=\(clientId)&redirect_uri=\(redirectURI)&response_type=code&scope=\(scopes)"
+
+        guard let url = URL(string: authURL) else {
+            throw OAuthError.invalidURL
+        }
+
+        let callbackURL = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+            let session = ASWebAuthenticationSession(
+                url: url,
+                callbackURLScheme: provider.callbackScheme
+            ) { callbackURL, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let callbackURL {
+                    continuation.resume(returning: callbackURL)
+                } else {
+                    continuation.resume(throwing: OAuthError.noCallback)
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            session.start()
+        }
+
+        // Extract authorization code from callback
+        guard let components = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false),
+              let code = components.queryItems?.first(where: { $0.name == "code" })?.value else {
+            throw OAuthError.noAuthCode
+        }
+
+        // Exchange code for token
+        let token = try await exchangeCodeForToken(
+            code: code,
+            provider: provider,
+            redirectURI: redirectURI,
+            clientId: clientId
+        )
+
+        return token
+    }
+
+    // MARK: - Token Exchange
+
+    private func exchangeCodeForToken(
+        code: String,
+        provider: OAuthProvider,
+        redirectURI: String,
+        clientId: String
+    ) async throws -> String {
+        guard let url = URL(string: provider.tokenURL) else {
+            throw OAuthError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+
+        let bodyParams = [
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirectURI,
+            "client_id": clientId
+        ]
+        request.httpBody = bodyParams
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: "&")
+            .data(using: .utf8)
+
+        let (data, _) = try await URLSession.shared.data(for: request)
+
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let accessToken = json["access_token"] as? String else {
+            throw OAuthError.tokenParseFailed
+        }
+
+        // Store refresh token securely
+        if let refreshToken = json["refresh_token"] as? String {
+            switch provider {
+            case .google:
+                KeychainManager.shared.save(key: KeychainManager.Key.gmailRefreshToken, string: refreshToken)
+            case .microsoft:
+                KeychainManager.shared.save(key: KeychainManager.Key.outlookRefreshToken, string: refreshToken)
+            case .plaid:
+                break
+            }
+        }
+
+        return accessToken
+    }
+
+    // MARK: - Errors
+
+    enum OAuthError: LocalizedError {
+        case invalidURL
+        case noCallback
+        case noAuthCode
+        case tokenParseFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidURL: return "Invalid authentication URL"
+            case .noCallback: return "No response from authentication"
+            case .noAuthCode: return "No authorization code received"
+            case .tokenParseFailed: return "Failed to parse access token"
+            }
+        }
+    }
+}
+
+// MARK: - ASWebAuthenticationPresentationContextProviding
+
+extension OAuthService: ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let window = scene.windows.first else {
+            return ASPresentationAnchor()
+        }
+        return window
+    }
+}
