@@ -20,7 +20,11 @@ final class AppState: ObservableObject {
     init() {
         loadPersistedState()
         loadBackgroundCards()
-        loadSampleCards()
+        #if DEBUG
+        if actionCards.isEmpty {
+            loadSampleCards()
+        }
+        #endif
     }
 
     func refreshIfNeeded() async {

@@ -123,14 +123,19 @@ final class BackgroundTaskManager: Sendable {
 
     // MARK: - Helpers
 
+    /// Serial queue to ensure atomic read-modify-write of pending cards.
+    private static let persistQueue = DispatchQueue(label: "com.agentbutler.pendingcards")
+
     private func persistPendingCards(_ cards: [ActionCard]) {
-        // Merge with any existing pending cards from prior background scans
-        var existing = loadPendingCards()
-        for card in cards where !existing.contains(where: { $0.id == card.id }) {
-            existing.append(card)
-        }
-        if let data = try? JSONEncoder().encode(existing) {
-            UserDefaults.standard.set(data, forKey: "pendingBackgroundCards")
+        // Serialize access to prevent concurrent background tasks from losing data
+        Self.persistQueue.sync {
+            var existing = Self.loadPendingCards()
+            for card in cards where !existing.contains(where: { $0.id == card.id }) {
+                existing.append(card)
+            }
+            if let data = try? JSONEncoder().encode(existing) {
+                UserDefaults.standard.set(data, forKey: "pendingBackgroundCards")
+            }
         }
     }
 

@@ -123,27 +123,39 @@ final class OAuthService: NSObject, ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
-        // Percent-encode each value for application/x-www-form-urlencoded safety
-        let bodyParams = [
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": redirectURI,
-            "client_id": clientId
+        // Use URLComponents for proper application/x-www-form-urlencoded encoding
+        var bodyComponents = URLComponents()
+        bodyComponents.queryItems = [
+            URLQueryItem(name: "grant_type", value: "authorization_code"),
+            URLQueryItem(name: "code", value: code),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "client_id", value: clientId)
         ]
-        request.httpBody = bodyParams
-            .map { key, value in
-                let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
-                let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
-                return "\(encodedKey)=\(encodedValue)"
-            }
-            .joined(separator: "&")
+        // Form encoding requires spaces as +, not %20
+        request.httpBody = bodyComponents.percentEncodedQuery?
+            .replacingOccurrences(of: "%20", with: "+")
             .data(using: .utf8)
 
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        // Check HTTP status before parsing
+        if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
+            throw OAuthError.tokenParseFailed
+        }
 
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let accessToken = json["access_token"] as? String else {
             throw OAuthError.tokenParseFailed
+        }
+
+        // Store access token securely
+        switch provider {
+        case .google:
+            KeychainManager.shared.save(key: KeychainManager.Key.gmailToken, string: accessToken)
+        case .microsoft:
+            KeychainManager.shared.save(key: KeychainManager.Key.outlookToken, string: accessToken)
+        case .plaid:
+            KeychainManager.shared.save(key: KeychainManager.Key.plaidAccessToken, string: accessToken)
         }
 
         // Store refresh token securely

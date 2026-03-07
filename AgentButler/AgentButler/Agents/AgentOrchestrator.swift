@@ -114,13 +114,69 @@ actor AgentOrchestrator {
 
     private func parseExecutorOutput(_ output: String, services: Set<ServiceType>) -> [ActionCard] {
         // Best-effort JSON parsing from LLM output.
-        // In production, use structured generation / tool calling for reliable parsing.
-        // Falls back to empty if parsing fails — user sees "All caught up" state.
-        return []
+        // Extracts a JSON array from the output text (handles markdown fences).
+        guard let jsonStart = output.firstIndex(of: "["),
+              let jsonEnd = output.lastIndex(of: "]") else {
+            return []
+        }
+        let jsonString = String(output[jsonStart...jsonEnd])
+        guard let data = jsonString.data(using: .utf8),
+              let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return []
+        }
+
+        return items.compactMap { item -> ActionCard? in
+            guard let title = item["title"] as? String,
+                  let summary = item["summary"] as? String,
+                  let actionTypeStr = item["actionType"] as? String,
+                  let actionType = ActionType(rawValue: actionTypeStr) else {
+                return nil
+            }
+
+            let serviceStr = (item["service"] as? String) ?? ""
+            let service = ServiceType(rawValue: serviceStr) ?? services.first ?? .gmail
+
+            let metadata = (item["metadata"] as? [String: String]) ?? [:]
+            let preFilledContent = item["preFilledContent"] as? String
+            let deepLinkURL = item["deepLinkURL"] as? String
+
+            let cardType: CardType
+            switch actionType {
+            case .sendEmail: cardType = .emailReply
+            case .openWhatsApp: cardType = .whatsAppReply
+            case .addToCart: cardType = .amazonReorder
+            case .payBill: cardType = .billPayment
+            case .fileExpense: cardType = .expenseFiling
+            case .createEvent: cardType = .calendarEvent
+            case .saveToFiles: cardType = .fileOrganize
+            }
+
+            return ActionCard(
+                type: cardType,
+                title: title,
+                summary: summary,
+                sourceService: service,
+                proposedAction: ProposedAction(
+                    actionType: actionType,
+                    preFilledContent: preFilledContent,
+                    deepLinkURL: deepLinkURL,
+                    metadata: metadata
+                )
+            )
+        }
     }
     #endif
 
     // MARK: - Mock Scan (Simulator / Pre-iOS 26)
+
+    /// Creates a deterministic UUID from a string so dedup works across scans.
+    private func deterministicID(_ seed: String) -> UUID {
+        let hash = seed.utf8.reduce(into: Data(count: 16)) { data, byte in
+            let idx = Int(byte) % data.count
+            data[idx] ^= byte
+        }
+        return UUID(uuid: hash.withUnsafeBytes { $0.load(as: uuid_t.self) })
+    }
 
     private func runMockScan(services: Set<ServiceType>) async -> [ActionCard] {
         // Simulate a brief scan delay
@@ -130,6 +186,7 @@ actor AgentOrchestrator {
 
         if services.contains(.gmail) || services.contains(.outlook) {
             cards.append(ActionCard(
+                id: deterministicID("mock-email-standup"),
                 type: .emailReply,
                 title: "Reply to team standup thread",
                 summary: "3 teammates shared updates. Draft your status update based on your calendar.",
@@ -151,6 +208,7 @@ actor AgentOrchestrator {
 
         if services.contains(.bank) {
             cards.append(ActionCard(
+                id: deterministicID("mock-bill-xfinity"),
                 type: .billPayment,
                 title: "Internet bill due – $79.99",
                 summary: "Xfinity bill due in 2 days. Same amount as last month.",
@@ -171,6 +229,7 @@ actor AgentOrchestrator {
 
         if services.contains(.whatsApp) {
             cards.append(ActionCard(
+                id: deterministicID("mock-whatsapp-alex"),
                 type: .whatsAppReply,
                 title: "Reply to Alex – weekend plans",
                 summary: "Alex asked about hiking Saturday. Your Saturday morning is free.",

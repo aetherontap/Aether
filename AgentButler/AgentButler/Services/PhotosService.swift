@@ -29,23 +29,25 @@ actor PhotosService {
     }
 
     /// Loads a UIImage from a PHAsset for receipt analysis.
+    /// Dispatches to a non-cooperative thread to avoid blocking the Swift concurrency thread pool.
     func loadImage(from asset: PHAsset) async -> UIImage? {
         await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.deliveryMode = .highQualityFormat
-            // Use synchronous delivery to guarantee exactly one callback
-            options.isSynchronous = true
-            options.isNetworkAccessAllowed = true
+            // Dispatch to a regular GCD queue so the synchronous fetch doesn't
+            // starve the Swift cooperative thread pool.
+            DispatchQueue.global(qos: .userInitiated).async {
+                let options = PHImageRequestOptions()
+                options.deliveryMode = .highQualityFormat
+                options.isSynchronous = true
+                options.isNetworkAccessAllowed = true
 
-            // isSynchronous guarantees a single callback on the calling thread,
-            // eliminating the data race from multiple async callbacks.
-            PHImageManager.default().requestImage(
-                for: asset,
-                targetSize: CGSize(width: 1024, height: 1024),
-                contentMode: .aspectFit,
-                options: options
-            ) { image, _ in
-                continuation.resume(returning: image)
+                PHImageManager.default().requestImage(
+                    for: asset,
+                    targetSize: CGSize(width: 1024, height: 1024),
+                    contentMode: .aspectFit,
+                    options: options
+                ) { image, _ in
+                    continuation.resume(returning: image)
+                }
             }
         }
     }
