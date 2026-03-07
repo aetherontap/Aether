@@ -11,26 +11,21 @@ final class NotificationService: Sendable {
 
     func requestAuthorization() async -> Bool {
         do {
-            return try await UNUserNotificationCenter.current().requestAuthorization(
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(
                 options: [.alert, .badge, .sound]
             )
+            if granted {
+                registerCategories()
+            }
+            return granted
         } catch {
             return false
         }
     }
 
-    // MARK: - Send Notification
+    // MARK: - Category Registration (called once)
 
-    func sendActionReady(title: String, body: String, cardId: UUID) async {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        content.badge = 1
-        content.categoryIdentifier = "ACTION_CARD"
-        content.userInfo = ["cardId": cardId.uuidString]
-
-        // Add approve/reject actions
+    func registerCategories() {
         let approveAction = UNNotificationAction(
             identifier: "APPROVE",
             title: "Approve",
@@ -48,6 +43,18 @@ final class NotificationService: Sendable {
             options: []
         )
         UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    // MARK: - Send Notification
+
+    func sendActionReady(title: String, body: String, cardId: UUID) async {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.badge = 1
+        content.categoryIdentifier = "ACTION_CARD"
+        content.userInfo = ["cardId": cardId.uuidString]
 
         let request = UNNotificationRequest(
             identifier: cardId.uuidString,

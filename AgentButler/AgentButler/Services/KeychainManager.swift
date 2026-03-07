@@ -12,6 +12,7 @@ final class KeychainManager: Sendable {
 
     // MARK: - Save
 
+    @discardableResult
     func save(key: String, data: Data) -> Bool {
         // Delete any existing item first
         delete(key: key)
@@ -28,6 +29,7 @@ final class KeychainManager: Sendable {
         return status == errSecSuccess
     }
 
+    @discardableResult
     func save(key: String, string: String) -> Bool {
         guard let data = string.data(using: .utf8) else { return false }
         return save(key: key, data: data)

@@ -138,7 +138,7 @@ actor AgentOrchestrator {
                 proposedAction: ProposedAction(
                     actionType: .sendEmail,
                     preFilledContent: "Hi team,\n\nHere's my update:\n- Completed the dashboard redesign\n- Working on agent integration\n- No blockers\n\nBest",
-                    metadata: ["subject": "Re: Daily Standup"]
+                    metadata: ["to": "team@example.com", "subject": "Re: Daily Standup"]
                 ),
                 agentTrace: [
                     AgentStep(agentRole: .planner, action: "Detected standup thread", result: "Team standup needs response"),

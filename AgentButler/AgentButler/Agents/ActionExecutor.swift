@@ -26,8 +26,8 @@ final class ActionExecutor: Sendable {
     // MARK: - Email
 
     private func executeEmailAction(_ action: ProposedAction) async {
-        guard let subject = action.metadata["subject"],
-              let to = action.metadata["to"] else { return }
+        let subject = action.metadata["subject"] ?? ""
+        let to = action.metadata["to"] ?? ""
 
         let body = action.preFilledContent ?? ""
         let encodedSubject = subject.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""

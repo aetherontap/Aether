@@ -78,6 +78,6 @@ final class CalendarService {
         event.calendar = eventStore.defaultCalendarForNewEvents
 
         try eventStore.save(event, span: .thisEvent)
-        return event.eventIdentifier
+        return event.eventIdentifier ?? ""
     }
 }

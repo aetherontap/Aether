@@ -6,6 +6,9 @@ import AuthenticationServices
 @MainActor
 final class OAuthService: NSObject, ObservableObject {
 
+    /// Retained to prevent deallocation during auth flow.
+    private var activeSession: ASWebAuthenticationSession?
+
     enum OAuthProvider {
         case google
         case microsoft
@@ -66,11 +69,12 @@ final class OAuthService: NSObject, ObservableObject {
             throw OAuthError.invalidURL
         }
 
-        let callbackURL = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+        let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: url,
                 callbackURLScheme: provider.callbackScheme
-            ) { callbackURL, error in
+            ) { [weak self] callbackURL, error in
+                self?.activeSession = nil
                 if let error {
                     continuation.resume(throwing: error)
                 } else if let callbackURL {
@@ -81,6 +85,8 @@ final class OAuthService: NSObject, ObservableObject {
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = false
+            // Retain session to prevent deallocation before callback fires
+            self.activeSession = session
             session.start()
         }
 
@@ -117,6 +123,7 @@ final class OAuthService: NSObject, ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
 
+        // Percent-encode each value for application/x-www-form-urlencoded safety
         let bodyParams = [
             "grant_type": "authorization_code",
             "code": code,
@@ -124,7 +131,11 @@ final class OAuthService: NSObject, ObservableObject {
             "client_id": clientId
         ]
         request.httpBody = bodyParams
-            .map { "\($0.key)=\($0.value)" }
+            .map { key, value in
+                let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+                let encodedValue = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
+                return "\(encodedKey)=\(encodedValue)"
+            }
             .joined(separator: "&")
             .data(using: .utf8)
 
@@ -173,8 +184,8 @@ final class OAuthService: NSObject, ObservableObject {
 
 extension OAuthService: ASWebAuthenticationPresentationContextProviding {
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let window = scene.windows.first else {
+        guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+              let window = scene.keyWindow else {
             return ASPresentationAnchor()
         }
         return window

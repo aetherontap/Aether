@@ -89,7 +89,7 @@ final class BackgroundTaskManager: Sendable {
 
         Task {
             _ = await scanTask.result
-            task.setTaskCompleted(success: true)
+            task.setTaskCompleted(success: !scanTask.isCancelled)
         }
     }
 
@@ -115,7 +115,7 @@ final class BackgroundTaskManager: Sendable {
 
         Task {
             _ = await reviewTask.result
-            task.setTaskCompleted(success: true)
+            task.setTaskCompleted(success: !reviewTask.isCancelled)
         }
     }
 
