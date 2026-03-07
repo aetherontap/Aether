@@ -23,41 +23,38 @@ final class ReceiptAnalyzer: Sendable {
     }
 
     private func performOCR(on image: CGImage) async -> String {
-        await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                guard let observations = request.results as? [VNRecognizedTextObservation] else {
-                    continuation.resume(returning: "")
-                    return
-                }
-                let text = observations.compactMap { observation in
-                    observation.topCandidates(1).first?.string
-                }.joined(separator: "\n")
-                continuation.resume(returning: text)
-            }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
 
-            let handler = VNImageRequestHandler(cgImage: image, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(returning: "")
-            }
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            return ""
         }
+
+        guard let observations = request.results else { return "" }
+        return observations.compactMap { observation in
+            observation.topCandidates(1).first?.string
+        }.joined(separator: "\n")
     }
 
     private func parseReceipt(from text: String) -> ReceiptData {
-        // Rule-based parsing for MVP; in production, the on-device model handles this
         let lines = text.components(separatedBy: "\n")
-
         let vendor = lines.first ?? "Unknown Vendor"
 
         // Find amount patterns like $XX.XX or XX.XX
-        let amountPattern = /\$?(\d+\.\d{2})/
         var amounts: [Double] = []
-        for line in lines {
-            if let match = line.firstMatch(of: amountPattern) {
-                if let value = Double(match.1) {
+        let nsText = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"\$?(\d+\.\d{2})"#) else {
+            return ReceiptData(vendor: vendor, amount: 0, date: Date(), items: [], category: "General")
+        }
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        for match in matches {
+            if match.numberOfRanges > 1 {
+                let valueStr = nsText.substring(with: match.range(at: 1))
+                if let value = Double(valueStr) {
                     amounts.append(value)
                 }
             }
@@ -81,7 +78,7 @@ final class ReceiptAnalyzer: Sendable {
             vendor: vendor,
             amount: amount,
             date: Date(),
-            items: lines.filter { $0.contains("$") || $0.firstMatch(of: amountPattern) != nil },
+            items: lines.filter { $0.contains("$") },
             category: category
         )
     }

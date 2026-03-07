@@ -7,6 +7,7 @@ struct OAuthConnectSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var isAuthenticating = false
+    @State private var authTask: Task<Void, Never>?
     @State private var error: String?
 
     var body: some View {
@@ -70,6 +71,8 @@ struct OAuthConnectSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
+                        authTask?.cancel()
+                        authTask = nil
                         onComplete(false)
                         dismiss()
                     }
@@ -83,13 +86,17 @@ struct OAuthConnectSheet: View {
 
         // In production, this would use ASWebAuthenticationSession
         // For MVP, we simulate the OAuth flow
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            await MainActor.run {
-                isAuthenticating = false
-                onComplete(true)
-                dismiss()
+        authTask = Task {
+            do {
+                try await Task.sleep(for: .seconds(1.5))
+            } catch {
+                // Task was cancelled (user tapped Cancel)
+                return
             }
+            guard !Task.isCancelled else { return }
+            isAuthenticating = false
+            onComplete(true)
+            dismiss()
         }
     }
 }

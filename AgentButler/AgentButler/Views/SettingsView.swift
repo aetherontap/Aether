@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
-    @State private var showingOAuthSheet = false
     @State private var oauthService: ServiceType?
 
     var body: some View {
@@ -19,7 +18,6 @@ struct SettingsView: View {
                     if success {
                         appState.connectService(service)
                     }
-                    oauthService = nil
                 }
             }
         }

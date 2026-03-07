@@ -38,7 +38,9 @@ final class ActionExecutor: Sendable {
         let gmailURL = "googlegmail:///co?to=\(encodedTo)&subject=\(encodedSubject)&body=\(encodedBody)"
         let mailtoURL = "mailto:\(encodedTo)?subject=\(encodedSubject)&body=\(encodedBody)"
 
-        await openURL(gmailURL) ?? openURL(mailtoURL)
+        if await !openURL(gmailURL) {
+            await openURL(mailtoURL)
+        }
     }
 
     // MARK: - WhatsApp
@@ -57,7 +59,9 @@ final class ActionExecutor: Sendable {
             let encoded = product.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
             let urlString = "com.amazon.mobile.shopping://www.amazon.com/s?k=\(encoded)"
             let webFallback = "https://www.amazon.com/s?k=\(encoded)"
-            await openURL(urlString) ?? openURL(webFallback)
+            if await !openURL(urlString) {
+                await openURL(webFallback)
+            }
         }
     }
 
@@ -76,12 +80,14 @@ final class ActionExecutor: Sendable {
     private func executeExpenseAction(_ action: ProposedAction) async {
         // Save expense data to local storage / export
         // In production, this would integrate with expense tracking apps
-        let expense = action.metadata
-        NotificationCenter.default.post(
-            name: .expenseFiled,
-            object: nil,
-            userInfo: expense
-        )
+        let expense: [String: Any] = Dictionary(uniqueKeysWithValues: action.metadata.map { ($0.key, $0.value as Any) })
+        await MainActor.run {
+            NotificationCenter.default.post(
+                name: .expenseFiled,
+                object: nil,
+                userInfo: expense
+            )
+        }
     }
 
     // MARK: - Calendar

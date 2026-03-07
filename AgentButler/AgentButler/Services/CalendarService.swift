@@ -2,8 +2,18 @@ import EventKit
 import Foundation
 
 /// Manages calendar access for checking availability and creating events.
-actor CalendarService {
+/// Uses @MainActor to avoid Sendable issues with EKEventStore and EKEvent.
+@MainActor
+final class CalendarService {
     private let eventStore = EKEventStore()
+
+    struct CalendarEvent: Sendable {
+        let title: String
+        let startDate: Date
+        let endDate: Date
+        let location: String?
+        let isAllDay: Bool
+    }
 
     // MARK: - Authorization
 
@@ -27,7 +37,7 @@ actor CalendarService {
         return events.isEmpty
     }
 
-    func eventsForDay(_ date: Date) -> [EKEvent] {
+    func eventsForDay(_ date: Date) -> [CalendarEvent] {
         let calendar = Calendar.current
         let startOfDay = calendar.startOfDay(for: date)
         guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else {
@@ -39,7 +49,15 @@ actor CalendarService {
             end: endOfDay,
             calendars: nil
         )
-        return eventStore.events(matching: predicate)
+        return eventStore.events(matching: predicate).map { event in
+            CalendarEvent(
+                title: event.title ?? "",
+                startDate: event.startDate,
+                endDate: event.endDate,
+                location: event.location,
+                isAllDay: event.isAllDay
+            )
+        }
     }
 
     // MARK: - Create Event

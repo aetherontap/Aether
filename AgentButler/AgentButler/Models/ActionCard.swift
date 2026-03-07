@@ -8,7 +8,7 @@ struct ActionCard: Identifiable, Codable, Sendable {
     let detail: String?
     let sourceService: ServiceType
     let thumbnailSystemImage: String?
-    let proposedAction: ProposedAction
+    var proposedAction: ProposedAction
     let agentTrace: [AgentStep]
     let createdAt: Date
     var status: CardStatus
@@ -59,9 +59,9 @@ enum CardStatus: String, Codable, Sendable {
 
 struct ProposedAction: Codable, Sendable {
     let actionType: ActionType
-    let preFilledContent: String?
+    var preFilledContent: String?
     let deepLinkURL: String?
-    let metadata: [String: String]
+    var metadata: [String: String]
 
     init(
         actionType: ActionType,

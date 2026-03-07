@@ -10,7 +10,7 @@ import FoundationModels
 /// Tool registry that maps tool names to their implementations.
 enum AgentToolRegistry {
 
-    struct ToolDefinition {
+    struct ToolDefinition: Sendable {
         let name: String
         let description: String
         let parameters: [String: String]
@@ -29,6 +29,15 @@ enum AgentToolRegistry {
         fileToNotesOrFiles
     ]
 
+    /// Safely encode a dictionary to JSON, avoiding injection via string interpolation.
+    private static func jsonResponse(_ dict: [String: Any]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]),
+              let str = String(data: data, encoding: .utf8) else {
+            return "{\"status\":\"error\"}"
+        }
+        return str
+    }
+
     // MARK: - Email Tools
 
     static let sendGmailReply = ToolDefinition(
@@ -40,14 +49,13 @@ enum AgentToolRegistry {
             "body": "Email body text"
         ],
         handler: { params in
-            let to = params["to"] ?? ""
-            let subject = params["subject"] ?? ""
-            let body = params["body"] ?? ""
-            return """
-            {"status": "ready", "action": "sendEmail", \
-            "to": "\(to)", "subject": "\(subject)", \
-            "bodyPreview": "\(String(body.prefix(100)))"}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "sendEmail",
+                "to": params["to"] ?? "",
+                "subject": params["subject"] ?? "",
+                "bodyPreview": String((params["body"] ?? "").prefix(100))
+            ])
         }
     )
 
@@ -60,12 +68,13 @@ enum AgentToolRegistry {
             "body": "Email body text"
         ],
         handler: { params in
-            let to = params["to"] ?? ""
-            let subject = params["subject"] ?? ""
-            return """
-            {"status": "ready", "action": "sendEmail", \
-            "provider": "outlook", "to": "\(to)", "subject": "\(subject)"}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "sendEmail",
+                "provider": "outlook",
+                "to": params["to"] ?? "",
+                "subject": params["subject"] ?? ""
+            ])
         }
     )
 
@@ -79,12 +88,12 @@ enum AgentToolRegistry {
             "message": "Pre-filled message text"
         ],
         handler: { params in
-            let contact = params["contact"] ?? ""
-            let message = params["message"] ?? ""
-            return """
-            {"status": "ready", "action": "openWhatsApp", \
-            "contact": "\(contact)", "messagePreview": "\(String(message.prefix(100)))"}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "openWhatsApp",
+                "contact": params["contact"] ?? "",
+                "messagePreview": String((params["message"] ?? "").prefix(100))
+            ])
         }
     )
 
@@ -100,11 +109,12 @@ enum AgentToolRegistry {
         handler: { params in
             let query = params["query"] ?? ""
             let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-            return """
-            {"status": "ready", "action": "addToCart", \
-            "query": "\(query)", \
-            "deepLink": "com.amazon.mobile.shopping://www.amazon.com/s?k=\(encoded)"}
-            """
+            return jsonResponse([
+                "status": "ready",
+                "action": "addToCart",
+                "query": query,
+                "deepLink": "com.amazon.mobile.shopping://www.amazon.com/s?k=\(encoded)"
+            ])
         }
     )
 
@@ -118,12 +128,13 @@ enum AgentToolRegistry {
             "category": "Filter by category (optional)"
         ],
         handler: { params in
-            // In production, calls Plaid API via PlaidService
-            let days = params["days"] ?? "7"
-            return """
-            {"status": "ready", "action": "getTransactions", \
-            "days": \(days), "note": "Requires Plaid connection in Settings"}
-            """
+            let days = Int(params["days"] ?? "7") ?? 7
+            return jsonResponse([
+                "status": "ready",
+                "action": "getTransactions",
+                "days": days,
+                "note": "Requires Plaid connection in Settings"
+            ])
         }
     )
 
@@ -136,12 +147,12 @@ enum AgentToolRegistry {
             "dueDate": "Due date (ISO 8601)"
         ],
         handler: { params in
-            let payee = params["payee"] ?? ""
-            let amount = params["amount"] ?? "0"
-            return """
-            {"status": "ready", "action": "payBill", \
-            "payee": "\(payee)", "amount": \(amount)}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "payBill",
+                "payee": params["payee"] ?? "",
+                "amount": params["amount"] ?? "0"
+            ])
         }
     )
 
@@ -153,12 +164,12 @@ enum AgentToolRegistry {
         parameters: [
             "photoIdentifier": "Photos library asset identifier"
         ],
-        handler: { params in
-            // In production, uses VNRecognizeTextRequest + Foundation Models
-            return """
-            {"status": "ready", "action": "analyzeReceipt", \
-            "note": "Will use Vision OCR + on-device model for categorization"}
-            """
+        handler: { _ in
+            jsonResponse([
+                "status": "ready",
+                "action": "analyzeReceipt",
+                "note": "Will use Vision OCR + on-device model for categorization"
+            ])
         }
     )
 
@@ -175,12 +186,12 @@ enum AgentToolRegistry {
             "notes": "Event notes (optional)"
         ],
         handler: { params in
-            let title = params["title"] ?? ""
-            let start = params["startDate"] ?? ""
-            return """
-            {"status": "ready", "action": "createEvent", \
-            "title": "\(title)", "startDate": "\(start)"}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "createEvent",
+                "title": params["title"] ?? "",
+                "startDate": params["startDate"] ?? ""
+            ])
         }
     )
 
@@ -195,12 +206,12 @@ enum AgentToolRegistry {
             "destination": "notes or files"
         ],
         handler: { params in
-            let title = params["title"] ?? ""
-            let destination = params["destination"] ?? "files"
-            return """
-            {"status": "ready", "action": "saveToFiles", \
-            "title": "\(title)", "destination": "\(destination)"}
-            """
+            jsonResponse([
+                "status": "ready",
+                "action": "saveToFiles",
+                "title": params["title"] ?? "",
+                "destination": params["destination"] ?? "files"
+            ])
         }
     )
 }

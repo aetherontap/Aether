@@ -7,10 +7,11 @@ final class AppState: ObservableObject {
     @Published var connectedServices: Set<ServiceType> = []
     @Published var isScanning = false
     @Published var lastScanDate: Date?
-    @Published var settings = AppSettings()
+    @Published var settings = AppSettings() {
+        didSet { persistState() }
+    }
 
     private let agentOrchestrator = AgentOrchestrator()
-    private let keychainManager = KeychainManager.shared
 
     init() {
         loadPersistedState()
@@ -42,19 +43,23 @@ final class AppState: ObservableObject {
     }
 
     func approveCard(_ card: ActionCard) async {
-        guard let index = actionCards.firstIndex(where: { $0.id == card.id }) else { return }
-        actionCards[index].status = .approved
+        // Capture the card ID before the suspension point, then re-lookup after.
+        // The index may shift while executeAction is awaited.
+        let cardId = card.id
+        if let index = actionCards.firstIndex(where: { $0.id == cardId }) {
+            actionCards[index].status = .approved
+        }
+
         await agentOrchestrator.executeAction(for: card)
+
         withAnimation {
-            actionCards.remove(at: index)
+            actionCards.removeAll { $0.id == cardId }
         }
     }
 
     func rejectCard(_ card: ActionCard) {
-        guard let index = actionCards.firstIndex(where: { $0.id == card.id }) else { return }
         withAnimation {
-            actionCards[index].status = .rejected
-            actionCards.remove(at: index)
+            actionCards.removeAll { $0.id == card.id }
         }
     }
 

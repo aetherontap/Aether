@@ -59,75 +59,57 @@ actor AgentOrchestrator {
     #if canImport(FoundationModels)
     @available(iOS 26.0, *)
     private func runFoundationModelsScan(services: Set<ServiceType>) async -> [ActionCard] {
-        var cards: [ActionCard] = []
+        do {
+            // Step 1: Planner decides what to investigate
+            let plannerSession = LanguageModelSession(instructions: plannerSystemPrompt)
 
-        // Step 1: Planner decides what to investigate
-        let plannerSession = LanguageModelSession(
-            instructions: plannerSystemPrompt
-        )
+            let serviceList = services.map(\.rawValue).joined(separator: ", ")
+            let planPrompt = """
+            Connected services: \(serviceList).
+            Current time: \(Date().formatted()).
+            Analyze what actions might be needed. Return a JSON array of tasks with fields: \
+            service, taskType, description. Only include genuinely useful proactive actions.
+            """
 
-        let serviceList = services.map(\.rawValue).joined(separator: ", ")
-        let planPrompt = """
-        Connected services: \(serviceList).
-        Current time: \(Date().formatted()).
-        Analyze what actions might be needed. Return a JSON array of tasks with fields: \
-        service, taskType, description. Only include genuinely useful proactive actions.
-        """
+            let planResponse = try await plannerSession.respond(to: planPrompt)
+            let planText = String(describing: planResponse)
 
-        guard let planResponse = try? await plannerSession.respond(to: planPrompt) else {
+            // Step 2: Researcher gathers context
+            let researcherSession = LanguageModelSession(instructions: researcherSystemPrompt)
+            let researchPrompt = """
+            Planner output: \(planText)
+            For each task, gather the necessary context. Check for conflicts, verify data, \
+            and return findings as JSON.
+            """
+            let researchResponse = try await researcherSession.respond(to: researchPrompt)
+            let researchText = String(describing: researchResponse)
+
+            // Step 3: Executor prepares actions
+            let executorSession = LanguageModelSession(instructions: executorSystemPrompt)
+            let executePrompt = """
+            Plan: \(planText)
+            Research: \(researchText)
+            Prepare the exact actions. For each, provide: title, summary, actionType, \
+            preFilledContent (if applicable), deepLinkURL (if applicable), metadata dict.
+            Return as JSON array.
+            """
+            let executorResponse = try await executorSession.respond(to: executePrompt)
+            let executorText = String(describing: executorResponse)
+
+            // Step 4: Reviewer validates
+            let reviewerSession = LanguageModelSession(instructions: reviewerSystemPrompt)
+            let reviewPrompt = """
+            Proposed actions: \(executorText)
+            Review each action for correctness, tone, safety. Return a JSON array with \
+            actionIndex, approved (bool), confidence (0-1), and any suggestedEdits.
+            """
+            _ = try await reviewerSession.respond(to: reviewPrompt)
+
+            return parseExecutorOutput(executorText, services: services)
+        } catch {
+            // Foundation Models not available or inference failed — fall back to mock
             return await runMockScan(services: services)
         }
-
-        // Step 2: Researcher gathers context (parallel for each task)
-        let researcherSession = LanguageModelSession(
-            instructions: researcherSystemPrompt
-        )
-
-        let researchPrompt = """
-        Planner output: \(planResponse.content)
-        For each task, gather the necessary context. Check for conflicts, verify data, \
-        and return findings as JSON.
-        """
-
-        guard let researchResponse = try? await researcherSession.respond(to: researchPrompt) else {
-            return await runMockScan(services: services)
-        }
-
-        // Step 3: Executor prepares actions
-        let executorSession = LanguageModelSession(
-            instructions: executorSystemPrompt
-        )
-
-        let executePrompt = """
-        Plan: \(planResponse.content)
-        Research: \(researchResponse.content)
-        Prepare the exact actions. For each, provide: title, summary, actionType, \
-        preFilledContent (if applicable), deepLinkURL (if applicable), metadata dict.
-        Return as JSON array.
-        """
-
-        guard let executorResponse = try? await executorSession.respond(to: executePrompt) else {
-            return await runMockScan(services: services)
-        }
-
-        // Step 4: Reviewer validates
-        let reviewerSession = LanguageModelSession(
-            instructions: reviewerSystemPrompt
-        )
-
-        let reviewPrompt = """
-        Proposed actions: \(executorResponse.content)
-        Review each action for correctness, tone, safety. Return a JSON array with \
-        actionIndex, approved (bool), confidence (0-1), and any suggestedEdits.
-        """
-
-        if let _ = try? await reviewerSession.respond(to: reviewPrompt) {
-            // Parse the approved actions into ActionCards
-            // For MVP, we use the executor output with reviewer approval
-            cards = parseExecutorOutput(executorResponse.content, services: services)
-        }
-
-        return cards
     }
 
     private func parseExecutorOutput(_ output: String, services: Set<ServiceType>) -> [ActionCard] {

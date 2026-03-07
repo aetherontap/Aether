@@ -34,13 +34,20 @@ actor PhotosService {
             options.deliveryMode = .highQualityFormat
             options.isSynchronous = false
             options.isNetworkAccessAllowed = true
+            // Prevent the handler from being called twice (degraded + full quality)
+            options.resizeMode = .exact
 
+            var hasResumed = false
             PHImageManager.default().requestImage(
                 for: asset,
                 targetSize: CGSize(width: 1024, height: 1024),
                 contentMode: .aspectFit,
                 options: options
-            ) { image, _ in
+            ) { image, info in
+                // Guard against multiple callbacks (can happen even with .highQualityFormat)
+                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                guard !hasResumed, !isDegraded else { return }
+                hasResumed = true
                 continuation.resume(returning: image)
             }
         }

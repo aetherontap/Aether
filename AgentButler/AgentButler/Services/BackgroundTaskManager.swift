@@ -18,14 +18,22 @@ final class BackgroundTaskManager: Sendable {
             forTaskWithIdentifier: Self.agentScanIdentifier,
             using: nil
         ) { task in
-            self.handleAgentScan(task: task as! BGAppRefreshTask)
+            guard let refreshTask = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            self.handleAgentScan(task: refreshTask)
         }
 
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.dailyReviewIdentifier,
             using: nil
         ) { task in
-            self.handleDailyReview(task: task as! BGProcessingTask)
+            guard let processingTask = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            self.handleDailyReview(task: processingTask)
         }
     }
 

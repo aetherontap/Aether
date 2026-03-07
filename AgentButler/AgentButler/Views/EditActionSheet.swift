@@ -86,6 +86,7 @@ struct EditActionSheet: View {
                     Button("Send") {
                         var updatedCard = card
                         updatedCard.status = .edited
+                        updatedCard.proposedAction.preFilledContent = editedContent
                         onSend(updatedCard)
                         dismiss()
                     }
